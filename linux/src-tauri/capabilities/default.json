@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for all ScreenGuard windows",
+  "windows": ["main", "lock", "settings", "quit"],
+  "permissions": [
+    "core:default",
+    "core:app:allow-exit"
+  ]
+}

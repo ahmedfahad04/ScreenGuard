@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ScreenGuard settings</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; padding: 22px;
+           background: #f5f6f8; color: #20242b; }
+    h1 { font-size: 20px; margin: 0 0 14px; }
+    h2 { font-size: 15px; margin: 20px 0 10px; }
+    label { display: block; font-size: 13px; margin: 10px 0 5px; }
+    input[type="number"], input[type="password"] {
+      width: 100%; height: 34px; padding: 0 8px; box-sizing: border-box;
+      border: 1px solid #c4cbd4; border-radius: 6px; font-size: 14px;
+    }
+    input[type="range"] { width: 100%; }
+    .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    .row label { margin: 0; }
+    button { height: 36px; padding: 0 18px; border: 0; border-radius: 6px;
+             background: #2d78c8; color: #fff; cursor: pointer; font-size: 14px; }
+    button.secondary { background: #6b7787; }
+    #status { font-size: 13px; min-height: 18px; margin-top: 10px; color: #086a34; }
+    #setup, #main { display: none; }
+  </style>
+</head>
+<body>
+  <h1>ScreenGuard</h1>
+  <div id="status"></div>
+
+  <div id="setup">
+    <h2>Create your 6-digit PIN</h2>
+    <label>PIN</label>
+    <input id="newPin" type="password" maxlength="6" inputmode="numeric" />
+    <label>Confirm PIN</label>
+    <input id="confirmPin" type="password" maxlength="6" inputmode="numeric" />
+    <div class="row"><button id="createBtn">Save PIN</button></div>
+  </div>
+
+  <div id="main">
+    <label>Lock after inactivity (minutes)</label>
+    <input id="idleMinutes" type="number" min="1" max="120" />
+
+    <label>Blur strength: <span id="blurValue">8</span></label>
+    <input id="blurRadius" type="range" min="2" max="20" />
+
+    <div class="row">
+      <input id="startAtLogin" type="checkbox" />
+      <label for="startAtLogin">Start with Linux</label>
+    </div>
+    <div class="row"><button id="saveBtn">Save settings</button></div>
+
+    <h2>Change PIN</h2>
+    <label>Current PIN</label>
+    <input id="currentPin" type="password" maxlength="6" inputmode="numeric" />
+    <label>New PIN</label>
+    <input id="pinNew" type="password" maxlength="6" inputmode="numeric" />
+    <label>Confirm new PIN</label>
+    <input id="pinConfirm" type="password" maxlength="6" inputmode="numeric" />
+    <div class="row"><button id="changeBtn" class="secondary">Change PIN</button></div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const invoke = window.sgInvoke;
+    const $ = (id) => document.getElementById(id);
+    const status = $('status');
+
+    const numeric = (el) => el.addEventListener('input', () => {
+      el.value = el.value.replace(/\D/g, '').slice(0, 6);
+    });
+    ['newPin','confirmPin','currentPin','pinNew','pinConfirm'].forEach(id => numeric($(id)));
+
+    function say(text, ok = true) {
+      status.textContent = text;
+      status.style.color = ok ? '#086a34' : '#b3261e';
+    }
+
+    async function init() {
+      const ready = await invoke('has_pin');
+      if (!ready) {
+        $('setup').style.display = 'block';
+      } else {
+        $('main').style.display = 'block';
+        const settings = await invoke('get_settings');
+        $('idleMinutes').value = settings.idle_minutes;
+        $('blurRadius').value = settings.blur_radius;
+        $('blurValue').textContent = settings.blur_radius;
+        $('startAtLogin').checked = settings.start_at_login;
+      }
+    }
+
+    $('blurRadius').addEventListener('input', () => {
+      $('blurValue').textContent = $('blurRadius').value;
+    });
+
+    $('createBtn').addEventListener('click', async () => {
+      try {
+        if ($('newPin').value !== $('confirmPin').value) {
+          say('PINs do not match.', false); return;
+        }
+        await invoke('setup_pin', { pin: $('newPin').value });
+        say('PIN saved. ScreenGuard is now protecting your screen.');
+        $('setup').style.display = 'none';
+        $('main').style.display = 'block';
+      } catch (e) { say(String(e), false); }
+    });
+
+    $('saveBtn').addEventListener('click', async () => {
+      try {
+        await invoke('save_settings', {
+          settings: {
+            idle_minutes: Number($('idleMinutes').value),
+            blur_radius: Number($('blurRadius').value),
+            start_at_login: $('startAtLogin').checked,
+            pin_salt: '',
+            pin_hash: ''
+          }
+        });
+        say('Settings saved.');
+      } catch (e) { say(String(e), false); }
+    });
+
+    $('changeBtn').addEventListener('click', async () => {
+      try {
+        if ($('pinNew').value !== $('pinConfirm').value) {
+          say('New PINs do not match.', false); return;
+        }
+        const ok = await invoke('change_pin', {
+          current: $('currentPin').value,
+          newPin: $('pinNew').value
+        });
+        say(ok ? 'PIN changed.' : 'Current PIN is incorrect.', ok);
+      } catch (e) { say(String(e), false); }
+    });
+
+    init();
+  </script>
+</body>
+</html>

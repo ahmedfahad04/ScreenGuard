@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Quit ScreenGuard</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; padding: 24px;
+           background: #f5f6f8; color: #20242b; }
+    h1 { font-size: 18px; margin: 0 0 12px; }
+    input { width: 100%; height: 38px; text-align: center; font-size: 20px;
+            letter-spacing: 6px; box-sizing: border-box; border: 1px solid #c4cbd4;
+            border-radius: 6px; }
+    button { margin-top: 14px; height: 36px; padding: 0 18px; border: 0;
+             border-radius: 6px; background: #b3261e; color: #fff; cursor: pointer; }
+    #status { font-size: 13px; margin-top: 10px; color: #b3261e; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Enter PIN to quit ScreenGuard</h1>
+  <input id="pin" type="password" maxlength="6" inputmode="numeric" autofocus />
+  <button id="quit">Quit</button>
+  <div id="status"></div>
+  <script src="js/api.js"></script>
+  <script>
+    const invoke = window.sgInvoke;
+    const pin = document.getElementById('pin');
+    pin.addEventListener('input', () => {
+      pin.value = pin.value.replace(/\D/g, '').slice(0, 6);
+    });
+    document.getElementById('quit').addEventListener('click', async () => {
+      const ok = await invoke('verify_pin', { pin: pin.value });
+      if (!ok) {
+        document.getElementById('status').textContent = 'Incorrect PIN.';
+        pin.value = '';
+        pin.focus();
+        return;
+      }
+      await invoke('exit_app');
+    });
+    pin.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('quit').click();
+    });
+  </script>
+</body>
+</html>
