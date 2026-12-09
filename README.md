@@ -1,192 +1,210 @@
-# ScreenGuard — privacy screen for Windows
+<div align="center">
 
-A small, free, dependency-free utility that locks **only the screen** when you step away.
-Your Windows session stays logged in and your applications keep running — the desktop is
-simply covered by a blurred, PIN-protected overlay.
+<img src="docs/logo.png" alt="ScreenGuard logo" width="128" height="128" />
 
-## Linux
+# ScreenGuard
 
-A Linux port is available in [`linux/`](linux/README.md). It currently supports **X11 only**.
-Wayland does not provide the desktop-wide idle detection, screenshot access, and secure
-overlay control this custom PIN lock requires, so do not rely on this app in a Wayland
-session. For Wayland, use the desktop's built-in session lock. Linux `.deb` and AppImage
-packages can be built from the tagged GitHub Actions workflow described in the Linux guide.
+**A privacy screen that blurs and PIN-locks your display when you step away,<br>without logging you out or stopping your apps.**
 
----
+[![Release](https://img.shields.io/github/v/release/ahmedfahad04/screenguard?style=flat-square&color=2d78c8)](https://github.com/ahmedfahad04/screenguard/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/ahmedfahad04/screenguard/total?style=flat-square&color=2d78c8)](https://github.com/ahmedfahad04/screenguard/releases)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)
+![Linux X11](https://img.shields.io/badge/Linux-X11-FCC624?style=flat-square&logo=linux&logoColor=black)
+![Linux Wayland](https://img.shields.io/badge/Linux-Wayland%3A%20experimental-orange?style=flat-square&logo=linux&logoColor=white)
+![Tauri](https://img.shields.io/badge/Linux%20build-Tauri%20v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-1.92%2B-DEA584?style=flat-square&logo=rust&logoColor=black)
+![C#](https://img.shields.io/badge/Windows%20build-C%23%20%2F%20.NET%204.8-512BD4?style=flat-square&logo=csharp&logoColor=white)
 
-## Files
+[Download](https://github.com/ahmedfahad04/screenguard/releases/latest) ·
+[Windows guide](#windows) ·
+[Linux guide](linux/README.md) ·
+[Report a bug](https://github.com/ahmedfahad04/screenguard/issues)
 
-| Item               | Location                                                                            |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| Program            | `C:\Users\ahmed.fahad\AppData\Local\Programs\ScreenGuard\ScreenGuard.exe`         |
-| Source code        | `C:\Users\ahmed.fahad\AppData\Local\Programs\ScreenGuard\ScreenGuard.cs`          |
-| This manual        | `C:\Users\ahmed.fahad\AppData\Local\Programs\ScreenGuard\README.md`               |
-| Settings / PIN     | `C:\Users\ahmed.fahad\AppData\Local\ScreenGuard\config.dat`                       |
-| Start with Windows | Registry: `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run` → `ScreenGuard` |
-
-No installation is required. The `.exe` is self-contained and needs only the .NET Framework
-4.8 that is already part of Windows 10/11.
+</div>
 
 ---
 
-## First run (one time)
+## The problem
 
-1. Double-click `ScreenGuard.exe`.
-   Windows SmartScreen may warn that the app is unsigned (it was compiled locally). Choose
-   **More info → Run anyway**.
-2. The window **“ScreenGuard – set your PIN”** appears.
-3. Type a **6-digit PIN**, type it again to confirm, and click **OK**.
-4. The window closes and ScreenGuard runs from a small icon in the system tray (near the clock).
+You step away from your desk for a minute. Maybe you're in an office, a classroom, a café or
+a shared home. You have two bad choices:
 
-Your PIN is required to unlock, to change settings that involve the PIN, and to exit the app.
+- **Leave the screen on.** Anyone walking past can read your email, chats, code or documents.
+- **Lock the session** (Win+L or the system lock screen). This is secure, but on many setups it
+  suspends or disrupts long-running work such as downloads, builds, remote sessions,
+  screen shares and video calls. You also have to type your full account password every time,
+  so people skip it.
 
----
+## Why ScreenGuard
 
-## Everyday use
+ScreenGuard sits between those two. It is a **privacy screen**, not a session lock.
+When you are idle, or when you press a hotkey, it covers the desktop with a **blurred snapshot of
+what was on screen** and asks for a **6-digit PIN**. Your session stays signed in and everything
+keeps running behind the overlay.
 
-### Automatic lock
+|  | Leave screen on | System lock (Win+L) | **ScreenGuard** |
+|---|:---:|:---:|:---:|
+| Hides what's on screen | No | Yes | **Yes (blurred)** |
+| Apps keep running visibly in the background | Yes | Often interrupted | **Yes** |
+| Quick to unlock | n/a | Full password | **6-digit PIN** |
+| Locks automatically when idle | No | Setting-dependent | **Yes** |
+| Can't be quit without the PIN | n/a | n/a | **Yes** |
 
-After **5 minutes** (default) of no mouse or keyboard activity, ScreenGuard:
+## How it works
 
-- captures the current screen,
-- blurs it heavily,
-- covers all monitors with a darkened, always-on-top copy,
-- asks for your 6-digit PIN.
+1. **Detect idle.** It polls the OS for time since the last keyboard or mouse input
+   (`GetLastInputInfo` on Windows, the X11 ScreenSaver extension on Linux).
+2. **Snapshot and blur.** It captures the screen in memory, blurs it, and shows it fullscreen
+   and always-on-top, so you see a frosted version of your own desktop rather than a black void.
+3. **Ask for the PIN.** Unlock with the PIN. Five wrong attempts trigger a 30-second cooldown.
+4. **Leave no trace.** The screenshot is never written to disk, and the PIN field is wiped on
+   every lock and unlock.
 
-Your programs continue running behind the overlay. Nothing is saved to disk — the blurred
-image exists only in memory.
+## Features
 
-### Manual lock
+- Automatic lock after a configurable idle time (1 to 120 minutes)
+- Instant lock with **Ctrl + Alt + L** or from the tray icon
+- Real blurred screenshot background with adjustable strength
+- 6-digit PIN stored only as a salted PBKDF2 hash, never in plain text
+- Quitting the app requires the PIN, so nobody can silently switch it off
+- Lives in the system tray and can start with your OS
+- Small and dependency-light: a single `.exe` on Windows, a `.deb` on Linux
 
-- Press **Ctrl + Alt + L**, or
-- **double-click** the tray icon, or
-- right-click the tray icon → **Lock screen now**.
+## Platform support
 
-### Unlock
+| Platform | Status | Package |
+|---|---|---|
+| **Windows 10 / 11** | Stable | `ScreenGuard.exe` (needs only the built-in .NET Framework 4.8) |
+| **Linux, X11** | Stable | `.deb` (Debian / Ubuntu 24.04+, amd64) |
+| **Linux, Wayland** | **Not ready (experimental)** | See [below](#wayland-is-not-ready) |
 
-Type your 6-digit PIN into the box and press **Enter** or click **Unlock**.
-After **5 wrong attempts**, unlocking is paused for **30 seconds**.
+## Install
 
----
+Grab the latest files from the [**Releases page**](https://github.com/ahmedfahad04/screenguard/releases/latest).
 
-## Tray menu
+**Windows:** download `ScreenGuard.exe` and double-click it. SmartScreen may warn that the app is
+unsigned (it is compiled locally); choose **More info → Run anyway**.
 
-Right-click the ScreenGuard icon in the system tray:
+**Linux (Debian/Ubuntu):**
 
-| Menu item                              | What it does                                                     |
-| -------------------------------------- | ---------------------------------------------------------------- |
-| **Lock screen now (Ctrl+Alt+L)** | Locks immediately.                                               |
-| **Settings…**                   | Opens the settings window (see below).                           |
-| **Change PIN…**                 | Requires current PIN, then a new 6-digit PIN twice.              |
-| **Exit**                         | Requires your PIN so nobody can silently disable the protection. |
-
----
-
-## Settings
-
-Open **Settings…** from the tray menu.
-
-| Setting                         | Default | Range  | Meaning                                                                                     |
-| ------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------- |
-| Lock after inactivity (minutes) | 5       | 1–120 | Minutes of mouse/keyboard inactivity before the blur appears.                               |
-| Blur strength                   | 5       | 2–12  | Higher = more blurred. The screen is downscaled by this factor and smoothly enlarged again. |
-| Start with Windows              | On      | On/Off | Adds/removes `ScreenGuard` from your user-level Run key. No admin rights needed.          |
-
-Changes are saved when you click **Save**.
-
----
-
-## PIN and security notes
-
-- The PIN is **exactly 6 digits**. Only numeric keys are accepted.
-- It is **never stored as plain text**. ScreenGuard generates a random 16-byte salt and
-  stores a 32-byte PBKDF2-SHA1 hash (20,000 iterations) in `config.dat`.
-- The overlay is topmost, hides the taskbar/cursor view, ignores Alt+F4 while locked, and
-  keeps pulling focus back to the PIN box.
-- Changing the PIN requires the current PIN. Exiting requires the PIN.
-- **This is a privacy screen, not encryption.** A determined person with local admin access
-  could still end the process from Task Manager. For full protection also use Windows
-  sign-in (Win+L), BitLocker, and a supervisor password where appropriate.
-
----
-
-## config.dat (advanced)
-
-The settings file is plain text, one `key=value` per line:
-
-```text
-IdleMinutes=5
-BlurRadius=5
-StartWithWindows=1
-Salt=<base64>
-Hash=<base64>
+```bash
+sudo apt install ./ScreenGuard_0.1.0_amd64.deb
 ```
 
-- Prefer changing settings through **Settings…** in the tray menu.
-- If you forget your PIN, delete `config.dat` and restart ScreenGuard — you will be asked to
-  create a new PIN. (All settings reset to defaults.)
-- Do not edit `Salt` or `Hash` by hand unless you know what you are doing.
+Using `apt` rather than `dpkg -i` installs the required libraries automatically. Rust is **not**
+needed to run it, only to build it. See the [Linux guide](linux/README.md) for details.
+
+On first launch, set a 6-digit PIN. ScreenGuard then runs from the system tray.
 
 ---
 
-## Run at startup / stop running at startup
+## Wayland is not ready
 
-- Set **Start with Windows** in Settings, or
-- manually add/remove this registry value:
+**ScreenGuard does not properly support Wayland yet.** It works reliably on **X11** and on
+**Windows**. On Wayland it is only a best-effort, untested experiment.
 
-```
-HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
-  Name:  ScreenGuard
-  Type:  REG_SZ
-  Data:  "C:\Users\ahmed.fahad\AppData\Local\Programs\ScreenGuard\ScreenGuard.exe"
-```
+Wayland deliberately stops ordinary apps from doing the things a privacy lock needs. The
+standard secure-lock protocol is not available to normal apps on GNOME, and global hotkeys and
+screen capture are restricted. What the Linux build does there today:
+
+- Runs through XWayland so the fullscreen overlay can be shown at all.
+- Reads idle time from GNOME (Mutter) or KDE over D-Bus.
+- Captures the screen with `grim`, `spectacle` or `gnome-screenshot` (the `.deb` recommends
+  `gnome-screenshot`). If none works, the lock screen is dark instead of blurred.
+
+What does **not** work or is not guaranteed on Wayland:
+
+- The **Ctrl + Alt + L** hotkey (use the tray icon instead).
+- A blurred background on every compositor.
+- Real security: it is a visual overlay, not a compositor-level session lock.
+
+If you are on Wayland, use your desktop's built-in lock screen, or log in with an **X11 session**
+(on the login screen, choose "Ubuntu on Xorg" or similar). Check yours with
+`echo $XDG_SESSION_TYPE`. Proper Wayland support is planned work, not a promise.
+
+---
+
+## Windows
+
+A small, free, dependency-free utility. No installation is required.
+
+### First run
+
+1. Run `ScreenGuard.exe`.
+2. In **"ScreenGuard – set your PIN"**, enter a 6-digit PIN twice and click **OK**.
+3. ScreenGuard now runs from the system tray near the clock.
+
+### Everyday use
+
+| Action | How |
+|---|---|
+| Lock now | **Ctrl + Alt + L**, double-click the tray icon, or tray → *Lock screen now* |
+| Unlock | 6-digit PIN, then Enter |
+| Change idle time, blur or startup | Tray → *Settings…* |
+| Change PIN | Tray → *Change PIN…* (needs the current PIN) |
+| Quit | Tray → *Exit* (PIN required) |
+
+### Settings
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| Lock after inactivity (minutes) | 5 | 1–120 | Idle time before the blur appears |
+| Blur strength | 5 | 2–12 | Higher means more blurred |
+| Start with Windows | On | On/Off | Adds or removes a user-level Run key (no admin needed) |
+
+Settings and the PIN hash live in `%LOCALAPPDATA%\ScreenGuard\config.dat`. If you forget the
+PIN, delete that file and restart; you will be asked for a new one (settings reset).
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Ctrl+Alt+L does nothing | Another app owns the hotkey. Lock from the tray icon. |
+| "Unknown publisher" warning | Expected: the exe is not code-signed. Use *More info → Run anyway*. |
+| Overlay misses a second monitor | Apply display settings, then restart ScreenGuard. |
+| "ScreenGuard is already running" | Only one instance is allowed. Use the existing tray icon. |
+
+### Uninstall
+
+Untick *Start with Windows* in Settings, choose tray → *Exit* (enter the PIN), then delete
+`ScreenGuard.exe` and `%LOCALAPPDATA%\ScreenGuard`.
 
 ---
 
-## Uninstall
+## Security notes
 
-1. Right-click tray icon → **Settings…** → uncheck **Start with Windows** → **Save**.
-2. Right-click tray icon → **Exit** and enter your PIN.
-3. Delete `C:\Users\ahmed.fahad\AppData\Local\Programs\ScreenGuard`.
-4. Delete `C:\Users\ahmed.fahad\AppData\Local\ScreenGuard`.
-
----
-
-## Troubleshooting
-
-| Problem                                      | Fix                                                                                                               |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Ctrl+Alt+L does nothing                      | Another app claimed the hotkey. Use the tray icon to lock instead.                                                |
-| App disappears after a few seconds           | Check `%LOCALAPPDATA%\ScreenGuard\config.dat` exists. If it is corrupted, delete it and set a new PIN.          |
-| Windows warns “unknown publisher”          | Expected — the app was compiled locally and is not code-signed. Use **More info → Run anyway**.           |
-| Lock overlay does not cover a second monitor | ScreenGuard uses Windows’ virtual screen bounds; make sure display settings are applied and restart ScreenGuard. |
-| Wrong PIN too many times                     | Wait 30 seconds; the counter resets automatically.                                                                |
-| “ScreenGuard is already running”           | Only one instance is allowed. Look for the existing tray icon instead of starting a second copy.                  |
-| Want a different delay                       | Tray → Settings… → change “Lock after inactivity (minutes)”.                                                 |
-
----
+- The PIN is exactly 6 digits and is **never stored in plain text**: a random 16-byte salt plus a
+  PBKDF2 hash (20,000 iterations) is saved to the config file.
+- Changing the PIN or exiting the app both require the PIN.
+- **This is a privacy screen, not encryption.** Someone with local admin access can still end the
+  process, and a 6-digit PIN is not a strong password. For real protection, combine it with your
+  OS sign-in lock, full-disk encryption and a strong account password.
 
 ## Build from source
 
-The program was compiled with the .NET Framework C# compiler included with Windows:
+**Windows** (uses the C# compiler included with Windows):
 
 ```powershell
-csc /target:winexe /optimize+ /out:ScreenGuard.exe ^
-    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
-    ScreenGuard.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:ScreenGuard.exe ^
+    /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ScreenGuard.cs
 ```
 
-(Use the 64-bit compiler at
-`C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`.)
+**Linux** (Rust 1.92+ and Node):
 
----
+```bash
+cd linux
+npm install
+npm run tauri build -- --bundles deb
+```
 
-## Quick reference
+The package appears in `linux/src-tauri/target/release/bundle/deb/`. Full prerequisites are in
+the [Linux guide](linux/README.md).
 
-| Action                  | How                                  |
-| ----------------------- | ------------------------------------ |
-| Lock now                | Ctrl+Alt+L or double-click tray icon |
-| Unlock                  | 6-digit PIN + Enter                  |
-| Change idle time / blur | Tray → Settings…                   |
-| Change PIN              | Tray → Change PIN…                 |
-| Quit                    | Tray → Exit (PIN required)          |
+## Repository layout
+
+```
+ScreenGuard.cs     Windows source (C#, WinForms)
+ScreenGuard.exe    Windows build
+linux/             Linux port (Tauri v2 + Rust, HTML/CSS/JS UI)
+.github/workflows  CI that builds the Linux packages on version tags
+```
