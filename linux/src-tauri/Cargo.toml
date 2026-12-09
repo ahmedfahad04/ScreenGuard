@@ -3,6 +3,7 @@ name = "screenguard"
 version = "0.1.0"
 description = "Privacy screen that blurs and locks the display after inactivity"
 edition = "2021"
+license = "MIT"
 rust-version = "1.92"
 
 [build-dependencies]

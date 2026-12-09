@@ -8,6 +8,7 @@
 
 [![Release](https://img.shields.io/github/v/release/ahmedfahad04/screenguard?style=flat-square&color=2d78c8)](https://github.com/ahmedfahad04/screenguard/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/ahmedfahad04/screenguard/total?style=flat-square&color=2d78c8)](https://github.com/ahmedfahad04/screenguard/releases)
+[![License: MIT](https://img.shields.io/github/license/ahmedfahad04/screenguard?style=flat-square&color=2d78c8)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows&logoColor=white)
 ![Linux X11](https://img.shields.io/badge/Linux-X11-FCC624?style=flat-square&logo=linux&logoColor=black)
 ![Linux Wayland](https://img.shields.io/badge/Linux-Wayland%3A%20experimental-orange?style=flat-square&logo=linux&logoColor=white)
@@ -200,9 +201,14 @@ npm run tauri build -- --bundles deb
 The package appears in `linux/src-tauri/target/release/bundle/deb/`. Full prerequisites are in
 the [Linux guide](linux/README.md).
 
+## License
+
+Released under the [MIT License](LICENSE).
+
 ## Repository layout
 
 ```
+LICENSE            MIT license
 ScreenGuard.cs     Windows source (C#, WinForms)
 ScreenGuard.exe    Windows build
 ScreenGuard.ico    Windows app and tray icon
