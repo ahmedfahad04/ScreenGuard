@@ -45,7 +45,7 @@
   <div id="card">
     <h1>Screen locked</h1>
     <p id="message">Enter your 6-digit PIN</p>
-    <input id="pin" type="password" inputmode="numeric" autocomplete="off"
+    <input id="pin" type="password" inputmode="numeric" autocomplete="new-password" name="sg-pin-field"
            maxlength="6" pattern="[0-9]*" autofocus />
     <button id="unlock">Unlock</button>
   </div>
@@ -61,14 +61,39 @@
     });
 
     async function loadBackground() {
+      const el = document.getElementById('bg');
+      el.style.backgroundImage = 'none';
       try {
         const bg = await invoke('get_background');
-        if (bg) document.getElementById('bg').style.backgroundImage = `url("${bg}")`;
+        if (bg) el.style.backgroundImage = `url("${bg}")`;
       } catch (e) { /* leave dark background */ }
     }
 
+    function wipePin() {
+      pinInput.value = '';
+      pinInput.defaultValue = '';
+      pinInput.setAttribute('value', '');
+    }
+    // Belt and braces: wipe whenever the page is hidden or shown again.
+    document.addEventListener('visibilitychange', wipePin);
+    window.addEventListener('blur', wipePin);
+
+    let lockoutTimer = null;
+    // Called by the backend on every lock/unlock so nothing from the previous
+    // session (typed PIN, messages, lockout) survives.
+    window.sgReset = () => {
+      if (lockoutTimer) { clearInterval(lockoutTimer); lockoutTimer = null; }
+      wipePin();
+      pinInput.disabled = false;
+      button.disabled = false;
+      message.textContent = 'Enter your 6-digit PIN';
+      loadBackground();
+      setTimeout(() => pinInput.focus(), 50);
+    };
+
     async function tryUnlock() {
       const pin = pinInput.value;
+      wipePin(); // wipe immediately on press, whatever the result
       if (pin.length !== 6) {
         message.textContent = 'Enter exactly 6 digits.';
         return;
@@ -76,6 +101,7 @@
       try {
         const ok = await invoke('unlock', { pin });
         if (ok) {
+          wipePin();
           message.textContent = 'Unlocked.';
           return;
         }
@@ -86,11 +112,11 @@
           pinInput.disabled = true;
           button.disabled = true;
           let seconds = 30;
-          const timer = setInterval(() => {
+          lockoutTimer = setInterval(() => {
             seconds -= 1;
             message.textContent = `Too many attempts. Try again in ${seconds} seconds.`;
             if (seconds <= 0) {
-              clearInterval(timer);
+              clearInterval(lockoutTimer); lockoutTimer = null;
               pinInput.disabled = false;
               button.disabled = false;
               message.textContent = 'Enter your 6-digit PIN';
