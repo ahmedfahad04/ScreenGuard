@@ -185,7 +185,7 @@ Untick *Start with Windows* in Settings, choose tray → *Exit* (enter the PIN),
 **Windows** (uses the C# compiler included with Windows):
 
 ```powershell
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:ScreenGuard.exe ^
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /win32icon:ScreenGuard.ico /out:ScreenGuard.exe ^
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ScreenGuard.cs
 ```
 
@@ -205,6 +205,8 @@ the [Linux guide](linux/README.md).
 ```
 ScreenGuard.cs     Windows source (C#, WinForms)
 ScreenGuard.exe    Windows build
+ScreenGuard.ico    Windows app and tray icon
+docs/              Logo (SVG and PNG)
 linux/             Linux port (Tauri v2 + Rust, HTML/CSS/JS UI)
 .github/workflows  CI that builds the Linux packages on version tags
 ```

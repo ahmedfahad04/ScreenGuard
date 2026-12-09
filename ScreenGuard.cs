@@ -218,7 +218,9 @@ namespace ScreenGuard
             cfg.ApplyStartup();
 
             tray = new NotifyIcon();
-            tray.Icon = SystemIcons.Application;
+            Icon appIcon = null;
+            try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            tray.Icon = appIcon ?? SystemIcons.Application;
             tray.Text = "ScreenGuard - privacy screen";
             tray.Visible = true;
             tray.ContextMenuStrip = BuildMenu();
