@@ -1,0 +1,37 @@
+name: Linux packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: linux/package-lock.json
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf pkg-config
+      - name: Install JavaScript dependencies
+        working-directory: linux
+        run: npm ci
+      - name: Build Debian and AppImage packages
+        working-directory: linux
+        run: npm run tauri -- build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenguard-linux-x11
+          path: |
+            linux/src-tauri/target/release/bundle/deb/*.deb
+            linux/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error

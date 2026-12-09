@@ -1,20 +1,24 @@
-# ScreenGuard for Linux (Tauri v2 + Rust)
+# ScreenGuard for Linux (X11)
 
 Linux port of the Windows ScreenGuard privacy tool. It keeps your applications running but
 covers the desktop with a **blurred snapshot** when you walk away, and only unlocks with a
 **6-digit PIN**.
 
 This is a **Tauri v2** app: the backend is Rust, the UI is plain HTML/CSS/JS (no frontend
-framework or bundler required).
+framework or bundler required). The current implementation is for **X11 only**.
 
-> **Platform note:** This build targets **X11**. Screen capture, global hotkeys, and
-> always-on-top overlay windows are reliable on X11. On Wayland these operations are
-> restricted; run your session with Xorg/XWayland, or expect reduced functionality.
-> Check with `echo $XDG_SESSION_TYPE`.
+> **Wayland: best effort.** On Wayland the app runs through XWayland (it sets
+> `GDK_BACKEND=x11` automatically) so the fullscreen always-on-top lock window is honoured.
+> Idle time comes from GNOME's Mutter idle monitor (or KDE's ScreenSaver service) over D-Bus,
+> and the background comes from `grim`, `spectacle` or `gnome-screenshot` (install one; if none
+> works you get a dark background instead of a blur). Limits: Wayland has no standard
+> secure-lock API for normal apps, so this is a privacy overlay, not a real session lock; the
+> Ctrl+Alt+L global hotkey does not work under XWayland (use the tray menu); and the
+> screenshot tool may flash or prompt once. Check your session with `echo "$XDG_SESSION_TYPE"`.
 
 ---
 
-## Features
+## Features on X11
 
 - Idle detection via the X11 ScreenSaver extension (`GetLastInputInfo` equivalent).
 - Full-screen, always-on-top, undecorated lock window covering all screens.
@@ -93,6 +97,11 @@ cd src-tauri && cargo tauri build
 Finished packages appear in `src-tauri/target/release/bundle/`
 (`.deb` and `.AppImage` by default).
 
+For user distribution, use the Linux release workflow in `../.github/workflows/linux.yml`.
+It builds both packages on Ubuntu and uploads them as downloadable workflow artifacts.
+The `.deb` is intended for Debian/Ubuntu based systems; the AppImage is more portable but
+still depends on compatible system libraries and a working X11 session.
+
 For development:
 
 ```bash
@@ -156,8 +165,8 @@ new one (all settings reset).
 
 ## Known limitations
 
-- **Wayland:** global hotkeys, screen capture, and true always-on-top overlays are
-  restricted by the compositor. Use an X11/XWayland session for full functionality.
+- **Wayland:** best effort only (see the note at the top). Use the desktop's native session
+  lock if you need real security.
 - Multi-monitor layouts are captured through the primary X11 screen; a composite layout
   spanning monitors may be captured differently depending on the X server.
 - The blurred background is a snapshot taken at lock time; changes behind it are hidden.

@@ -4,6 +4,14 @@ A small, free, dependency-free utility that locks **only the screen** when you s
 Your Windows session stays logged in and your applications keep running — the desktop is
 simply covered by a blurred, PIN-protected overlay.
 
+## Linux
+
+A Linux port is available in [`linux/`](linux/README.md). It currently supports **X11 only**.
+Wayland does not provide the desktop-wide idle detection, screenshot access, and secure
+overlay control this custom PIN lock requires, so do not rely on this app in a Wayland
+session. For Wayland, use the desktop's built-in session lock. Linux `.deb` and AppImage
+packages can be built from the tagged GitHub Actions workflow described in the Linux guide.
+
 ---
 
 ## Files

@@ -1,4 +1,4 @@
-// ScreenGuard Linux (Tauri v2 + X11)
+// ScreenGuard Linux (Tauri v2, X11 and best-effort Wayland)
 // Privacy screen: blurs the desktop and asks for a 6-digit PIN when idle.
 
 use std::io::Cursor;
@@ -122,18 +122,114 @@ fn set_autostart(enable: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn get_idle_ms() -> u64 {
+fn is_wayland() -> bool {
+    std::env::var("XDG_SESSION_TYPE").map(|v| v == "wayland").unwrap_or(false)
+        || std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+fn run_output(cmd: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(cmd).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+// Wayland: ask the compositor. GNOME (Mutter) exposes an idle monitor on D-Bus.
+// KDE exposes the same through org.freedesktop.ScreenSaver.
+fn wayland_idle_ms() -> Option<u64> {
+    if let Some(out) = run_output(
+        "busctl",
+        &[
+            "--user", "call", "org.gnome.Mutter.IdleMonitor",
+            "/org/gnome/Mutter/IdleMonitor/Core",
+            "org.gnome.Mutter.IdleMonitor", "GetIdletime",
+        ],
+    ) {
+        // "t 12345"
+        if let Some(v) = out.split_whitespace().nth(1).and_then(|n| n.parse().ok()) {
+            return Some(v);
+        }
+    }
+    if let Some(out) = run_output(
+        "busctl",
+        &[
+            "--user", "call", "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+            "org.freedesktop.ScreenSaver", "GetSessionIdleTime",
+        ],
+    ) {
+        // "u 12" (seconds on KDE is reported in ms)
+        return out.split_whitespace().nth(1).and_then(|n| n.parse().ok());
+    }
+    None
+}
+
+fn x11_idle_ms() -> u64 {
     if let Ok((conn, screen_num)) = x11rb::connect(None) {
         if let Some(root) = conn.setup().roots.get(screen_num) {
-            if let Ok(reply) = conn
-                .screensaver_query_info(root.root)
-                .and_then(|cookie| cookie.reply())
-            {
-                return reply.ms_since_user_input as u64;
+            if let Ok(cookie) = conn.screensaver_query_info(root.root) {
+                if let Ok(reply) = cookie.reply() {
+                    return reply.ms_since_user_input as u64;
+                }
             }
         }
     }
     0
+}
+
+fn get_idle_ms() -> u64 {
+    if is_wayland() {
+        if let Some(ms) = wayland_idle_ms() {
+            return ms;
+        }
+    }
+    x11_idle_ms()
+}
+
+// Screen capture. On Wayland, apps cannot grab the screen directly, so we use
+// whichever compositor screenshot tool is installed.
+fn capture_screen() -> Result<image::RgbaImage, String> {
+    if is_wayland() {
+        let tmp = std::env::temp_dir().join(format!("screenguard-{}.png", std::process::id()));
+        let path = tmp.to_string_lossy().to_string();
+        let attempts: [(&str, Vec<&str>); 3] = [
+            ("grim", vec![&path]),
+            ("spectacle", vec!["-b", "-n", "-f", "-o", &path]),
+            ("gnome-screenshot", vec!["-f", &path]),
+        ];
+        for (cmd, args) in attempts.iter() {
+            let ok = std::process::Command::new(cmd)
+                .args(args)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok {
+                let img = image::open(&tmp).map(|i| i.to_rgba8());
+                let _ = std::fs::remove_file(&tmp);
+                if let Ok(img) = img {
+                    return Ok(img);
+                }
+            }
+        }
+        return Err("no Wayland screenshot tool worked (install grim, spectacle or gnome-screenshot)".into());
+    }
+    let screens = Screen::all().map_err(|e| e.to_string())?;
+    let screen = screens.first().ok_or_else(|| "no screen found".to_string())?;
+    let cap = screen.capture().map_err(|e| e.to_string())?;
+    // `screenshots` uses an older `image` crate version; rebuild from raw bytes.
+    let (w, h) = (cap.width(), cap.height());
+    image::RgbaImage::from_raw(w, h, cap.into_raw()).ok_or_else(|| "bad capture buffer".to_string())
+}
+
+// Clears everything left in the lock webview (typed PIN, messages, lockout timer)
+// and reloads the background. Runs on every lock and unlock so a previous PIN can
+// never be pre-filled for the next session.
+fn reset_lock_ui(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("lock") {
+        let _ = window.eval("if (window.sgReset) window.sgReset();");
+    }
 }
 
 #[tauri::command]
@@ -156,23 +252,28 @@ fn get_settings(state: State<'_, AppState>) -> Settings {
     state.settings.lock().unwrap().clone()
 }
 
+fn new_credentials(pin: &str) -> Result<(String, String), String> {
+    let mut salt = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut salt);
+    let salt_hex = hex::encode(salt);
+    let hash = hash_pin(pin, &salt_hex)?;
+    Ok((salt_hex, hash))
+}
+
 #[tauri::command]
 fn setup_pin(state: State<'_, AppState>, pin: String) -> Result<(), String> {
     if !is_valid_pin(&pin) {
         return Err("PIN must be exactly 6 digits".into());
     }
-    let mut salt = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut salt);
-    let salt_hex = hex::encode(salt);
-    let hash = hash_pin(&pin, &salt_hex)?;
-    let mut settings = state.settings.lock().unwrap();
-    settings.pin_salt = salt_hex;
-    settings.pin_hash = hash;
-    persist(&state, &settings)?;
-    drop(settings);
-    let start = state.settings.lock().unwrap().start_at_login;
-    set_autostart(start)?;
-    Ok(())
+    let (salt, hash) = new_credentials(&pin)?;
+    let start = {
+        let mut settings = state.settings.lock().unwrap();
+        settings.pin_salt = salt;
+        settings.pin_hash = hash;
+        persist(&state, &settings)?;
+        settings.start_at_login
+    };
+    set_autostart(start)
 }
 
 #[tauri::command]
@@ -190,12 +291,9 @@ fn change_pin(state: State<'_, AppState>, current: String, new_pin: String) -> R
     if !is_valid_pin(&new_pin) {
         return Err("PIN must be exactly 6 digits".into());
     }
-    let mut salt = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut salt);
-    let salt_hex = hex::encode(salt);
-    let hash = hash_pin(&new_pin, &salt_hex)?;
+    let (salt, hash) = new_credentials(&new_pin)?;
     let mut settings = state.settings.lock().unwrap();
-    settings.pin_salt = salt_hex;
+    settings.pin_salt = salt;
     settings.pin_hash = hash;
     persist(&state, &settings)?;
     Ok(true)
@@ -210,34 +308,44 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), S
         current.start_at_login = settings.start_at_login;
         persist(&state, &current)?;
     }
-    set_autostart(settings.start_at_login)?;
-    Ok(())
+    set_autostart(settings.start_at_login)
 }
 
 #[tauri::command]
 fn lock_now(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    if state.locked.load(Ordering::SeqCst) {
+    if state.locked.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
     let radius = state.settings.lock().unwrap().blur_radius;
-    let screens = Screen::all().map_err(|e| e.to_string())?;
-    let screen = screens.first().ok_or_else(|| "no screen found".to_string())?;
-    let image = screen.capture().map_err(|e| e.to_string())?;
-    let blurred = blur(&image, radius as f32);
-    let mut png = Vec::new();
-    image::DynamicImage::ImageRgba8(blurred)
-        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    let data_url = format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(&png)
-    );
-    *state.background.lock().unwrap() = Some(data_url);
+    // If capture fails, still lock (with a dark background) rather than not lock.
+    let blurred = capture_screen().ok().map(|img| {
+        // Blur a downscaled copy for speed; the webview scales it back up.
+        let (w, h) = (img.width(), img.height());
+        let small = image::imageops::resize(&img, (w / 2).max(1), (h / 2).max(1), image::imageops::FilterType::Triangle);
+        blur(&small, (radius as f32 / 2.0).max(1.0))
+    });
+    let data_url = match blurred {
+        Some(b) => {
+            let mut png = Vec::new();
+            image::DynamicImage::ImageRgba8(b)
+                .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+                .map_err(|e| e.to_string())?;
+            Some(format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(&png)
+            ))
+        }
+        None => None,
+    };
+    *state.background.lock().unwrap() = data_url;
     *state.failures.lock().unwrap() = 0;
     state.locked.store(true, Ordering::SeqCst);
 
+    reset_lock_ui(&app);
     if let Some(window) = app.get_webview_window("lock") {
         window.show().map_err(|e| e.to_string())?;
+        let _ = window.set_fullscreen(true);
+        let _ = window.set_always_on_top(true);
         window.set_focus().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -254,6 +362,7 @@ fn unlock(app: AppHandle, state: State<'_, AppState>, pin: String) -> Result<boo
     state.locked.store(false, Ordering::SeqCst);
     *state.failures.lock().unwrap() = 0;
     *state.background.lock().unwrap() = None;
+    reset_lock_ui(&app);
     if let Some(window) = app.get_webview_window("lock") {
         window.hide().map_err(|e| e.to_string())?;
     }
@@ -266,6 +375,11 @@ fn exit_app(app: AppHandle) {
 }
 
 fn main() {
+    // Run through XWayland on Wayland sessions: fullscreen/always-on-top overlay
+    // windows are honoured there, unlike native Wayland windows.
+    if is_wayland() && std::env::var_os("DISPLAY").is_some() && std::env::var_os("GDK_BACKEND").is_none() {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {

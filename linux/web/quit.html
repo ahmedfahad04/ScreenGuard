@@ -28,7 +28,9 @@
       pin.value = pin.value.replace(/\D/g, '').slice(0, 6);
     });
     document.getElementById('quit').addEventListener('click', async () => {
-      const ok = await invoke('verify_pin', { pin: pin.value });
+      const entered = pin.value;
+      pin.value = '';
+      const ok = await invoke('verify_pin', { pin: entered });
       if (!ok) {
         document.getElementById('status').textContent = 'Incorrect PIN.';
         pin.value = '';
