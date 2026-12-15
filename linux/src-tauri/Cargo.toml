@@ -1,6 +1,6 @@
 [package]
 name = "screenguard"
-version = "0.1.0"
+version = "0.1.2"
 description = "Privacy screen that blurs and locks the display after inactivity"
 edition = "2021"
 license = "MIT"
@@ -23,6 +23,7 @@ base64 = "0.22"
 image = "0.25"
 screenshots = "0.8"
 x11rb = { version = "0.14", features = ["screensaver"] }
+gtk = "0.19"
 
 [patch.crates-io]
 screenshots = { path = "vendor/screenshots" }

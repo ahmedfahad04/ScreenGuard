@@ -22,7 +22,7 @@
       box-shadow: 0 20px 60px rgba(0,0,0,0.6);
       text-align: center;
     }
-    h1 { margin: 0 0 6px; font-size: 22px; }
+    h1 { margin: 0 0 6px; font-size: 22px; overflow-wrap: anywhere; }
     #message { margin: 0 0 18px; font-size: 13px; color: #aab6c6; min-height: 18px; }
     input[type="password"] {
       width: 220px; height: 46px; text-align: center;
@@ -43,8 +43,8 @@
   <div id="bg"></div>
   <div id="veil"></div>
   <div id="card">
-    <h1>Screen locked</h1>
-    <p id="message">Enter your 6-digit PIN</p>
+    <h1 id="title">Screen locked</h1>
+    <p id="message">Enter your password</p>
     <input id="pin" type="password" inputmode="numeric" autocomplete="new-password" name="sg-pin-field"
            maxlength="6" pattern="[0-9]*" autofocus />
     <button id="unlock">Unlock</button>
@@ -69,6 +69,13 @@
       } catch (e) { /* leave dark background */ }
     }
 
+    async function loadTitle() {
+      try {
+        const title = await invoke('get_lock_title');
+        if (title) document.getElementById('title').textContent = title;
+      } catch (e) { /* keep default title */ }
+    }
+
     function wipePin() {
       pinInput.value = '';
       pinInput.defaultValue = '';
@@ -86,8 +93,9 @@
       wipePin();
       pinInput.disabled = false;
       button.disabled = false;
-      message.textContent = 'Enter your 6-digit PIN';
+      message.textContent = 'Enter your password';
       loadBackground();
+      loadTitle();
       setTimeout(() => pinInput.focus(), 50);
     };
 
@@ -119,7 +127,7 @@
               clearInterval(lockoutTimer); lockoutTimer = null;
               pinInput.disabled = false;
               button.disabled = false;
-              message.textContent = 'Enter your 6-digit PIN';
+              message.textContent = 'Enter your password';
               pinInput.focus();
             }
           }, 1000);
@@ -137,6 +145,7 @@
       if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); }
     });
     loadBackground();
+    loadTitle();
     pinInput.focus();
   </script>
 </body>

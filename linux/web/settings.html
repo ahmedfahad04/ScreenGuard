@@ -9,7 +9,7 @@
     h1 { font-size: 20px; margin: 0 0 14px; }
     h2 { font-size: 15px; margin: 20px 0 10px; }
     label { display: block; font-size: 13px; margin: 10px 0 5px; }
-    input[type="number"], input[type="password"] {
+    input[type="number"], input[type="password"], input[type="text"] {
       width: 100%; height: 34px; padding: 0 8px; box-sizing: border-box;
       border: 1px solid #c4cbd4; border-radius: 6px; font-size: 14px;
     }
@@ -39,6 +39,9 @@
   <div id="main">
     <label>Lock after inactivity (minutes)</label>
     <input id="idleMinutes" type="number" min="1" max="120" />
+
+    <label>Lock screen title</label>
+    <input id="lockTitle" type="text" maxlength="60" placeholder="Screen locked" />
 
     <label>Blur strength: <span id="blurValue">8</span></label>
     <input id="blurRadius" type="range" min="2" max="20" />
@@ -86,6 +89,7 @@
         $('blurRadius').value = settings.blur_radius;
         $('blurValue').textContent = settings.blur_radius;
         $('startAtLogin').checked = settings.start_at_login;
+        $('lockTitle').value = settings.lock_title || 'Screen locked';
       }
     }
 
@@ -112,6 +116,7 @@
             idle_minutes: Number($('idleMinutes').value),
             blur_radius: Number($('blurRadius').value),
             start_at_login: $('startAtLogin').checked,
+            lock_title: $('lockTitle').value,
             pin_salt: '',
             pin_hash: ''
           }

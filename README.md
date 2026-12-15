@@ -89,7 +89,7 @@ unsigned (it is compiled locally); choose **More info → Run anyway**.
 **Linux (Debian/Ubuntu):**
 
 ```bash
-sudo apt install ./ScreenGuard_0.1.0_amd64.deb
+sudo apt install ./ScreenGuard_0.1.2_amd64.deb
 ```
 
 Using `apt` rather than `dpkg -i` installs the required libraries automatically. Rust is **not**

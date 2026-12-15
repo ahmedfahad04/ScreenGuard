@@ -118,6 +118,7 @@ npm run tauri dev
 4. Adjust idle minutes / blur strength if desired and click **Save settings**.
 
 From then on:
+
 - Leave the PC idle for the configured time → blurred lock screen appears.
 - Press **Ctrl+Alt+L** or use the tray icon to lock manually.
 - Enter the PIN to unlock.
@@ -127,11 +128,12 @@ From then on:
 
 ## Settings reference
 
-| Setting | Default | Range | Meaning |
-|---|---|---|---|
-| Lock after inactivity (minutes) | 5 | 1–120 | Idle time before the overlay appears. |
-| Blur strength | 8 | 2–20 | Gaussian blur sigma applied to the captured screen. |
-| Start with Linux | On | On/Off | Creates/removes an autostart `.desktop` entry. |
+| Setting                         | Default | Range  | Meaning                                             |
+| ------------------------------- | ------- | ------ | --------------------------------------------------- |
+| Lock after inactivity (minutes) | 5       | 1–120 | Idle time before the overlay appears.               |
+| Blur strength                   | 8       | 2–20  | Gaussian blur sigma applied to the captured screen. |
+| Lock screen title               | Screen locked | up to 60 chars | Heading shown on the lock screen. |
+| Start with Linux                | On      | On/Off | Creates/removes an autostart `.desktop` entry.    |
 
 Config file: `~/.config/screenguard/config.json`
 
@@ -160,6 +162,14 @@ new one (all settings reset).
   encryption and a real session lock for stronger protection.
 - Do not use this on a machine where you cannot tolerate a third-party app capturing the
   screen: the screenshot is processed only in memory and never written to disk.
+
+# with npm-installed CLI
+
+npm run tauri build
+
+# or with cargo-installed CLI
+
+cd src-tauri && cargo tauri build
 
 ---
 

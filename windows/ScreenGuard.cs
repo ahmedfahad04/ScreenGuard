@@ -58,6 +58,9 @@ namespace ScreenGuard
         public int IdleMinutes = 5;
         public int BlurRadius = 5;
         public bool StartWithWindows = true;
+        public const string DefaultLockTitle = "Screen locked";
+        public const int MaxLockTitleLength = 60;
+        public string LockTitle = DefaultLockTitle;
         public byte[] Salt;
         public byte[] Hash;
         public string FilePath;
@@ -84,6 +87,7 @@ namespace ScreenGuard
                     if (key == "IdleMinutes") c.IdleMinutes = Clamp(int.Parse(val), 1, 120);
                     else if (key == "BlurRadius") c.BlurRadius = Clamp(int.Parse(val), 2, 12);
                     else if (key == "StartWithWindows") c.StartWithWindows = val == "1";
+                    else if (key == "LockTitle") c.LockTitle = CleanLockTitle(val);
                     else if (key == "Salt") c.Salt = Convert.FromBase64String(val);
                     else if (key == "Hash") c.Hash = Convert.FromBase64String(val);
                 }
@@ -95,6 +99,15 @@ namespace ScreenGuard
                 c.Hash = null;
             }
             return c;
+        }
+
+        // Single line, trimmed, length-capped; falls back to the default when empty.
+        public static string CleanLockTitle(string title)
+        {
+            if (title == null) return DefaultLockTitle;
+            string t = title.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (t.Length > MaxLockTitleLength) t = t.Substring(0, MaxLockTitleLength).Trim();
+            return t.Length == 0 ? DefaultLockTitle : t;
         }
 
         private static int Clamp(int v, int lo, int hi)
@@ -147,6 +160,7 @@ namespace ScreenGuard
             sb.Append("IdleMinutes=").Append(IdleMinutes).AppendLine();
             sb.Append("BlurRadius=").Append(BlurRadius).AppendLine();
             sb.Append("StartWithWindows=").Append(StartWithWindows ? "1" : "0").AppendLine();
+            sb.Append("LockTitle=").Append(CleanLockTitle(LockTitle)).AppendLine();
             if (HasPin)
             {
                 sb.Append("Salt=").Append(Convert.ToBase64String(Salt)).AppendLine();
@@ -299,7 +313,7 @@ namespace ScreenGuard
 
         private void ExitApp()
         {
-            using (PinPromptForm f = new PinPromptForm("Enter your 6-digit PIN to exit ScreenGuard:"))
+            using (PinPromptForm f = new PinPromptForm("Enter your password to exit ScreenGuard:"))
             {
                 if (f.ShowDialog() != DialogResult.OK) return;
                 if (!cfg.VerifyPin(f.Pin))
@@ -373,7 +387,9 @@ namespace ScreenGuard
             card.Location = new Point((vs.Width - card.Width) / 2, (vs.Height - card.Height) / 2);
 
             Label title = new Label();
-            title.Text = "Screen locked";
+            title.Text = Config.CleanLockTitle(cfg.LockTitle);
+            title.AutoEllipsis = true;
+            title.UseMnemonic = false;
             title.ForeColor = Color.White;
             title.Font = new Font("Segoe UI", 18f, FontStyle.Bold);
             title.TextAlign = ContentAlignment.MiddleCenter;
@@ -382,7 +398,7 @@ namespace ScreenGuard
             card.Controls.Add(title);
 
             messageLabel = new Label();
-            messageLabel.Text = "Enter your 6-digit PIN";
+            messageLabel.Text = "Enter your password";
             messageLabel.ForeColor = Color.FromArgb(210, 220, 230);
             messageLabel.Font = new Font("Segoe UI", 10f);
             messageLabel.TextAlign = ContentAlignment.MiddleCenter;
@@ -444,7 +460,7 @@ namespace ScreenGuard
                     cooldownTimer.Stop();
                     pinBox.Enabled = true;
                     unlockButton.Enabled = true;
-                    messageLabel.Text = "Enter your 6-digit PIN";
+                    messageLabel.Text = "Enter your password";
                     pinBox.Focus();
                 }
             };
@@ -681,6 +697,7 @@ namespace ScreenGuard
         private readonly NumericUpDown idle;
         private readonly TrackBar blur;
         private readonly CheckBox startWithWindows;
+        private readonly TextBox lockTitle;
 
         public SettingsForm(Config config)
         {
@@ -690,35 +707,41 @@ namespace ScreenGuard
             this.StartPosition = FormStartPosition.CenterScreen;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            this.ClientSize = new Size(350, 240);
+            this.ClientSize = new Size(350, 300);
 
             Label l1 = new Label(); l1.Text = "Lock after inactivity (minutes):"; l1.Left = 25; l1.Top = 20; l1.Width = 300;
             this.Controls.Add(l1);
             idle = new NumericUpDown(); idle.Minimum = 1; idle.Maximum = 120; idle.Value = cfg.IdleMinutes; idle.Left = 25; idle.Top = 45; idle.Width = 120;
             this.Controls.Add(idle);
 
-            Label l2 = new Label(); l2.Text = "Blur strength: " + cfg.BlurRadius.ToString(); l2.Left = 25; l2.Top = 90; l2.Width = 300;
+            Label lt = new Label(); lt.Text = "Lock screen title:"; lt.Left = 25; lt.Top = 85; lt.Width = 300;
+            this.Controls.Add(lt);
+            lockTitle = new TextBox(); lockTitle.MaxLength = Config.MaxLockTitleLength; lockTitle.Text = Config.CleanLockTitle(cfg.LockTitle); lockTitle.Left = 25; lockTitle.Top = 108; lockTitle.Width = 290;
+            this.Controls.Add(lockTitle);
+
+            Label l2 = new Label(); l2.Text = "Blur strength: " + cfg.BlurRadius.ToString(); l2.Left = 25; l2.Top = 145; l2.Width = 300;
             l2.Name = "blurLabel";
             this.Controls.Add(l2);
-            blur = new TrackBar(); blur.Minimum = 2; blur.Maximum = 12; blur.Value = cfg.BlurRadius; blur.Left = 25; blur.Top = 115; blur.Width = 290;
+            blur = new TrackBar(); blur.Minimum = 2; blur.Maximum = 12; blur.Value = cfg.BlurRadius; blur.Left = 25; blur.Top = 170; blur.Width = 290;
             blur.ValueChanged += delegate(object s, EventArgs e) { l2.Text = "Blur strength: " + blur.Value.ToString(); };
             this.Controls.Add(blur);
 
-            startWithWindows = new CheckBox(); startWithWindows.Text = "Start with Windows"; startWithWindows.Checked = cfg.StartWithWindows; startWithWindows.Left = 25; startWithWindows.Top = 155; startWithWindows.Width = 280;
+            startWithWindows = new CheckBox(); startWithWindows.Text = "Start with Windows"; startWithWindows.Checked = cfg.StartWithWindows; startWithWindows.Left = 25; startWithWindows.Top = 215; startWithWindows.Width = 280;
             this.Controls.Add(startWithWindows);
 
-            Button ok = new Button(); ok.Text = "Save"; ok.Width = 90; ok.Left = 75; ok.Top = 195;
+            Button ok = new Button(); ok.Text = "Save"; ok.Width = 90; ok.Left = 75; ok.Top = 255;
             ok.Click += delegate(object s, EventArgs e)
             {
                 cfg.IdleMinutes = (int)idle.Value;
                 cfg.BlurRadius = blur.Value;
                 cfg.StartWithWindows = startWithWindows.Checked;
+                cfg.LockTitle = Config.CleanLockTitle(lockTitle.Text);
                 LockForm.SetBlurFactor(cfg.BlurRadius);
                 this.DialogResult = DialogResult.OK;
             };
             this.Controls.Add(ok);
 
-            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel; cancel.Width = 90; cancel.Left = 180; cancel.Top = 195;
+            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel; cancel.Width = 90; cancel.Left = 180; cancel.Top = 255;
             this.Controls.Add(cancel);
             this.CancelButton = cancel;
         }

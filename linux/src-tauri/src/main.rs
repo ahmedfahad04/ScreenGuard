@@ -1,5 +1,5 @@
 // ScreenGuard Linux (Tauri v2, X11 and best-effort Wayland)
-// Privacy screen: blurs the desktop and asks for a 6-digit PIN when idle.
+// Privacy screen: blurs the desktop and asks for a PIN when idle.
 
 use std::io::Cursor;
 use std::path::PathBuf;
@@ -22,6 +22,8 @@ use x11rb::connection::Connection;
 use x11rb::protocol::screensaver::ConnectionExt as ScreensaverExt;
 
 const PBKDF2_ROUNDS: u32 = 20_000;
+const DEFAULT_LOCK_TITLE: &str = "Screen locked";
+const MAX_LOCK_TITLE_CHARS: usize = 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -31,6 +33,7 @@ pub struct Settings {
     pub start_at_login: bool,
     pub pin_salt: String,
     pub pin_hash: String,
+    pub lock_title: String,
 }
 
 impl Default for Settings {
@@ -41,6 +44,7 @@ impl Default for Settings {
             start_at_login: true,
             pin_salt: String::new(),
             pin_hash: String::new(),
+            lock_title: DEFAULT_LOCK_TITLE.to_string(),
         }
     }
 }
@@ -70,6 +74,12 @@ fn load_settings(path: &PathBuf) -> Settings {
 fn persist(state: &AppState, settings: &Settings) -> Result<(), String> {
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
     std::fs::write(&state.config_path, text).map_err(|e| e.to_string())
+}
+
+// Trims the custom lock-screen title, caps its length and falls back to the default when empty.
+fn clean_lock_title(title: &str) -> String {
+    let t: String = title.trim().chars().take(MAX_LOCK_TITLE_CHARS).collect();
+    if t.is_empty() { DEFAULT_LOCK_TITLE.to_string() } else { t }
 }
 
 fn is_valid_pin(pin: &str) -> bool {
@@ -226,6 +236,30 @@ fn capture_screen() -> Result<image::RgbaImage, String> {
 // Clears everything left in the lock webview (typed PIN, messages, lockout timer)
 // and reloads the background. Runs on every lock and unlock so a previous PIN can
 // never be pre-filled for the next session.
+// Grab keyboard and pointer for the lock window so the Super key, Alt+Tab, hot corners
+// and other shell shortcuts cannot reach the desktop while locked. With
+// owner_events the lock window itself still receives the PIN keystrokes.
+fn grab_input(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        let Some(win) = handle.get_webview_window("lock") else { return };
+        let Ok(gtk_win) = win.gtk_window() else { return };
+        let Some(gdk_win) = gtk_win.window() else { return };
+        let Some(seat) = gtk::gdk::Display::default().and_then(|d| d.default_seat()) else { return };
+        let _ = seat.grab(&gdk_win, gtk::gdk::SeatCapabilities::ALL, true, None, None, None);
+    });
+}
+
+fn release_input(app: &AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        use gtk::prelude::*;
+        if let Some(seat) = gtk::gdk::Display::default().and_then(|d| d.default_seat()) {
+            seat.ungrab();
+        }
+    });
+}
+
 fn reset_lock_ui(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("lock") {
         let _ = window.eval("if (window.sgReset) window.sgReset();");
@@ -245,6 +279,11 @@ fn get_failures(state: State<'_, AppState>) -> u32 {
 #[tauri::command]
 fn get_background(state: State<'_, AppState>) -> Option<String> {
     state.background.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn get_lock_title(state: State<'_, AppState>) -> String {
+    clean_lock_title(&state.settings.lock().unwrap().lock_title)
 }
 
 #[tauri::command]
@@ -306,6 +345,7 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), S
         current.idle_minutes = settings.idle_minutes.max(1).min(120);
         current.blur_radius = settings.blur_radius.max(2).min(20);
         current.start_at_login = settings.start_at_login;
+        current.lock_title = clean_lock_title(&settings.lock_title);
         persist(&state, &current)?;
     }
     set_autostart(settings.start_at_login)
@@ -348,6 +388,7 @@ fn lock_now(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
         let _ = window.set_always_on_top(true);
         window.set_focus().map_err(|e| e.to_string())?;
     }
+    grab_input(&app);
     Ok(())
 }
 
@@ -363,6 +404,7 @@ fn unlock(app: AppHandle, state: State<'_, AppState>, pin: String) -> Result<boo
     *state.failures.lock().unwrap() = 0;
     *state.background.lock().unwrap() = None;
     reset_lock_ui(&app);
+    release_input(&app);
     if let Some(window) = app.get_webview_window("lock") {
         window.hide().map_err(|e| e.to_string())?;
     }
@@ -407,7 +449,7 @@ fn main() {
 
             WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
                 .title("ScreenGuard settings")
-                .inner_size(430.0, 470.0)
+                .inner_size(430.0, 540.0)
                 .resizable(false)
                 .visible(false)
                 .build()?;
@@ -469,7 +511,14 @@ fn main() {
                 let idle = get_idle_ms();
                 let state = handle.state::<AppState>();
                 let threshold = state.settings.lock().unwrap().idle_minutes * 60 * 1000;
-                if !state.locked.load(Ordering::SeqCst) && idle >= threshold {
+                if state.locked.load(Ordering::SeqCst) {
+                    // The window may not have been mapped yet on the first grab, and
+                    // another client can break a grab; keep re-taking it while locked.
+                    if let Some(window) = handle.get_webview_window("lock") {
+                        let _ = window.set_always_on_top(true);
+                    }
+                    grab_input(&handle);
+                } else if idle >= threshold {
                     let _ = lock_now(handle.clone(), state);
                 }
             });
@@ -487,6 +536,7 @@ fn main() {
             has_pin,
             get_failures,
             get_background,
+            get_lock_title,
             get_settings,
             setup_pin,
             verify_pin,
